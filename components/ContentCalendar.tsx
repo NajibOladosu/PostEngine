@@ -55,9 +55,15 @@ const ContentCalendar: React.FC<ContentCalendarProps> = ({ campaign }) => {
         if (!campaign?.analysis) return;
         setGeneratingId(post.id);
 
-        const content = await generatePostContent(post.platform, post.strategy, campaign.analysis, brandProfile);
+        const result = await generatePostContent(post.platform, post.strategy, campaign.analysis, brandProfile);
 
-        const updatedPost = { ...post, content, status: PostStatus.SCHEDULED };
+        const updatedPost = {
+            ...post,
+            content: result.postText,
+            visualHeadline: result.visualHeadline,
+            visualSubtext: result.visualSubtext,
+            status: PostStatus.SCHEDULED
+        };
         await SupabaseService.savePost(updatedPost);
 
         setPosts(prev => prev.map(p => p.id === post.id ? updatedPost : p));
@@ -174,8 +180,8 @@ const ContentCalendar: React.FC<ContentCalendarProps> = ({ campaign }) => {
                                         key={d}
                                         onClick={() => setDuration(d)}
                                         className={`relative flex flex-col items-center justify-center p-6 rounded-lg border-2 transition-all hover:border-primary/50 ${duration === d
-                                                ? 'border-primary bg-primary/5'
-                                                : 'border-border bg-background'
+                                            ? 'border-primary bg-primary/5'
+                                            : 'border-border bg-background'
                                             }`}
                                     >
                                         <span className="text-3xl font-bold mb-1">{d}</span>
@@ -233,8 +239,8 @@ const ContentCalendar: React.FC<ContentCalendarProps> = ({ campaign }) => {
                 <button
                     onClick={() => setActivePlatformFilter('ALL')}
                     className={`inline-flex items-center justify-center rounded-full text-xs font-medium px-4 py-1.5 border transition-colors ${activePlatformFilter === 'ALL'
-                            ? 'bg-foreground text-background border-foreground'
-                            : 'bg-background text-muted-foreground border-border hover:border-foreground/50'
+                        ? 'bg-foreground text-background border-foreground'
+                        : 'bg-background text-muted-foreground border-border hover:border-foreground/50'
                         }`}
                 >
                     All Platforms
@@ -244,8 +250,8 @@ const ContentCalendar: React.FC<ContentCalendarProps> = ({ campaign }) => {
                         key={p}
                         onClick={() => setActivePlatformFilter(p)}
                         className={`inline-flex items-center justify-center rounded-full text-xs font-medium px-4 py-1.5 border transition-colors ${activePlatformFilter === p
-                                ? 'bg-foreground text-background border-foreground'
-                                : 'bg-background text-muted-foreground border-border hover:border-foreground/50'
+                            ? 'bg-foreground text-background border-foreground'
+                            : 'bg-background text-muted-foreground border-border hover:border-foreground/50'
                             }`}
                     >
                         {p}
@@ -311,8 +317,8 @@ const ContentCalendar: React.FC<ContentCalendarProps> = ({ campaign }) => {
                                                 </div>
 
                                                 <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${post.status === PostStatus.SCHEDULED
-                                                        ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
-                                                        : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
+                                                    ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                                                    : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
                                                     }`}>
                                                     {post.status}
                                                 </span>
@@ -337,32 +343,19 @@ const ContentCalendar: React.FC<ContentCalendarProps> = ({ campaign }) => {
                                             </div>
 
                                             {/* Asset Preview */}
-                                            <div className="aspect-[4/3] rounded-md border border-border bg-muted/30 overflow-hidden relative">
-                                                {post.assetType === AssetType.IMAGE && (
-                                                    <div className="w-full h-full flex items-center justify-center p-2">
-                                                        <div className="scale-[0.45] origin-center shadow-lg">
-                                                            <AssetGenerator
-                                                                headline={campaign.analysis?.painPoints[0] || "Hook"}
-                                                                subtext={campaign.analysis?.productTruth || "Value Prop"}
-                                                                styleTemplate="modern"
-                                                                brandColor={brandProfile?.colors.primary}
-                                                                logoUrl={brandProfile?.logo || undefined}
-                                                                onSave={() => { }}
-                                                            />
-                                                        </div>
+                                            <div className="aspect-[4/3] rounded-md border border-border bg-muted/60 overflow-hidden relative shadow-inner">
+                                                <div className="absolute inset-0 flex items-center justify-center">
+                                                    <div className="scale-[0.4] md:scale-[0.45] lg:scale-[0.5] origin-center shadow-2xl transition-transform">
+                                                        <AssetGenerator
+                                                            headline={post.visualHeadline || "Hook"}
+                                                            subtext={post.visualSubtext || "Value Prop"}
+                                                            styleTemplate="modern"
+                                                            brandColor={brandProfile?.colors.primary}
+                                                            logoUrl={brandProfile?.logo || undefined}
+                                                            onSave={() => { }}
+                                                        />
                                                     </div>
-                                                )}
-                                                {post.assetType === AssetType.VIDEO && (
-                                                    <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-black/90 text-white">
-                                                        <Video size={24} className="mb-2 opacity-70" />
-                                                        <span className="text-xs text-center opacity-70">Video Asset</span>
-                                                    </div>
-                                                )}
-                                                {post.assetType === AssetType.TEXT_ONLY && (
-                                                    <div className="w-full h-full flex items-center justify-center">
-                                                        <Type size={24} className="text-muted-foreground opacity-20" />
-                                                    </div>
-                                                )}
+                                                </div>
                                             </div>
 
                                             <button

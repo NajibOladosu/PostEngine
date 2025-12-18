@@ -90,6 +90,8 @@ export interface Post {
     clicks: number;
     impressions: number;
   };
+  visualHeadline?: string;
+  visualSubtext?: string;
 }
 
 export interface DriveVideo {

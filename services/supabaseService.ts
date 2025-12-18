@@ -117,7 +117,9 @@ export const SupabaseService = {
             status: post.status,
             strategy: post.strategy,
             group_id: post.groupId,
-            metrics: post.metrics
+            metrics: post.metrics,
+            visual_headline: post.visualHeadline,
+            visual_subtext: post.visualSubtext
         };
 
         const { error } = await supabase
@@ -153,7 +155,9 @@ export const SupabaseService = {
             status: item.status as PostStatus,
             strategy: item.strategy as StrategyType,
             groupId: item.group_id,
-            metrics: item.metrics
+            metrics: item.metrics,
+            visualHeadline: item.visual_headline,
+            visualSubtext: item.visual_subtext
         }));
     },
 
@@ -198,7 +202,7 @@ export const SupabaseService = {
                         campaign_id: campaignId,
                         platform: Platform.LINKEDIN,
                         content: "",
-                        asset_type: plan.assetType,
+                        asset_type: AssetType.IMAGE,
                         scheduled_time: baseTime + (9 * 3600000),
                         status: PostStatus.DRAFT,
                         strategy: plan.strategy,
@@ -212,7 +216,7 @@ export const SupabaseService = {
                         campaign_id: campaignId,
                         platform: Platform.TWITTER,
                         content: "",
-                        asset_type: plan.assetType === AssetType.VIDEO ? AssetType.VIDEO : AssetType.IMAGE,
+                        asset_type: AssetType.IMAGE,
                         scheduled_time: baseTime + (12 * 3600000),
                         status: PostStatus.DRAFT,
                         strategy: plan.strategy,
@@ -226,7 +230,7 @@ export const SupabaseService = {
                         campaign_id: campaignId,
                         platform: Platform.INSTAGRAM,
                         content: "",
-                        asset_type: plan.assetType === AssetType.TEXT_ONLY ? AssetType.IMAGE : plan.assetType,
+                        asset_type: AssetType.IMAGE,
                         scheduled_time: baseTime + (17 * 3600000),
                         status: PostStatus.DRAFT,
                         strategy: plan.strategy,

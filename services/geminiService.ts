@@ -2,7 +2,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { AnalysisResult, StrategyType, Platform, SaaSInfo, BrandProfile } from "../types";
 
 // Initialize Gemini Client
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+const ai = new GoogleGenAI(import.meta.env.VITE_GEMINI_API_KEY || "");
 
 export const analyzeScreenshots = async (
   info: SaaSInfo
@@ -30,27 +30,29 @@ export const analyzeScreenshots = async (
       Return the result in JSON format with keys: productTruth, painPoints (array), benefits (array), angles (array).
     `;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: {
-        parts: [...imagesParts, { text: prompt }],
-      },
-      config: {
+    const model = ai.getGenerativeModel({
+      model: "gemini-2.0-flash-exp",
+      generationConfig: {
         responseMimeType: "application/json",
         responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-                productTruth: { type: Type.STRING },
-                painPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
-                benefits: { type: Type.ARRAY, items: { type: Type.STRING } },
-                angles: { type: Type.ARRAY, items: { type: Type.STRING } }
-            }
+          type: Type.OBJECT,
+          properties: {
+            productTruth: { type: Type.STRING },
+            painPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+            benefits: { type: Type.ARRAY, items: { type: Type.STRING } },
+            angles: { type: Type.ARRAY, items: { type: Type.STRING } }
+          }
         }
-      },
+      }
     });
 
-    if (response.text) {
-      return JSON.parse(response.text) as AnalysisResult;
+    const response = await model.generateContent({
+      contents: [{ role: 'user', parts: [...imagesParts, { text: prompt }] }]
+    });
+
+    const result = response.response;
+    if (result.text()) {
+      return JSON.parse(result.text()) as AnalysisResult;
     }
     throw new Error("No response from Gemini");
   } catch (error) {
@@ -72,15 +74,15 @@ export const detectBrandIdentity = async (
 ): Promise<{ targetAudience: string; toneOfVoice: string }> => {
   try {
     const parts: any[] = [];
-    
+
     // Add screenshots if available (limit to 3 to save tokens/bandwidth)
     screenshots.slice(0, 3).forEach(base64 => {
-       parts.push({
-          inlineData: {
-            mimeType: "image/png",
-            data: base64.split(",")[1]
-          }
-       });
+      parts.push({
+        inlineData: {
+          mimeType: "image/png",
+          data: base64.split(",")[1]
+        }
+      });
     });
 
     const prompt = `
@@ -99,30 +101,34 @@ export const detectBrandIdentity = async (
 
     parts.push({ text: prompt });
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: { parts },
-      config: {
+    const model = ai.getGenerativeModel({
+      model: "gemini-2.0-flash-exp",
+      generationConfig: {
         responseMimeType: "application/json",
         responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-                targetAudience: { type: Type.STRING },
-                toneOfVoice: { type: Type.STRING }
-            }
+          type: Type.OBJECT,
+          properties: {
+            targetAudience: { type: Type.STRING },
+            toneOfVoice: { type: Type.STRING }
+          }
         }
-      },
+      }
     });
 
-    if (response.text) {
-        return JSON.parse(response.text);
+    const response = await model.generateContent({
+      contents: [{ role: 'user', parts }]
+    });
+
+    const result = response.response;
+    if (result.text()) {
+      return JSON.parse(result.text());
     }
     throw new Error("No response");
   } catch (error) {
     console.error("Identity Detection Error:", error);
     return {
-        targetAudience: "General Tech Audience",
-        toneOfVoice: "Professional and Helpful"
+      targetAudience: "General Tech Audience",
+      toneOfVoice: "Professional and Helpful"
     };
   }
 };
@@ -131,41 +137,71 @@ export const generatePostContent = async (
   platform: Platform,
   strategy: StrategyType,
   analysis: AnalysisResult,
-  profile: BrandProfile | null,
-  extraContext: string = ""
-): Promise<string> => {
+  profile: BrandProfile | null
+): Promise<{ postText: string; visualHeadline: string; visualSubtext: string }> => {
   try {
+    const screenshots = profile?.assets.screenshots || [];
+    const imagesParts = screenshots.slice(0, 3).map((base64) => ({
+      inlineData: {
+        mimeType: "image/png",
+        data: base64.split(",")[1],
+      },
+    }));
+
     const prompt = `
-      Write a social media post for ${platform}.
-      
-      Strategy: ${strategy}
-      
-      Brand Name: ${profile?.name || "Our SaaS"}
-      Tone of Voice: ${profile?.toneOfVoice || "Professional and Helpful"}
-      
-      Product Truth: ${analysis.productTruth}
-      
-      Pain Points to Hit: ${analysis.painPoints.join(", ")}
-      Benefits to Highlight: ${analysis.benefits.join(", ")}
-      
-      ${extraContext ? `Additional Context: ${extraContext}` : ""}
-      
-      Rules:
-      1. Use a Hook -> Value -> CTA structure.
-      2. Keep it conversational but aligned with the Tone of Voice.
-      3. For Twitter, keep it under 280 chars or format as a thread hook.
-      4. For LinkedIn, use line breaks for readability.
-      5. Include 2-3 relevant hashtags.
+      You are a Premium Graphics Designer and Social Media Strategist. Your goal is to create a high-impact social media post and its accompanying visual design for ${platform}.
+
+      Brand context:
+      - Name: ${profile?.name || "Our SaaS"}
+      - Tone: ${profile?.toneOfVoice || "Professional"}
+      - Primary Color: ${profile?.colors.primary || "#0f172a"}
+      - Product Truth: ${analysis.productTruth}
+      - Core Strategy: ${strategy}
+
+      YOUR TASK:
+      1. Analyze the attached screenshots, the brand's logo, and color scheme to understand the product's visual identity and core features.
+      2. Write a social media post (postText) using a Hook -> Value -> CTA structure.
+      3. Design a high-converting visual (image). Provide a powerful 'visualHeadline' and a supporting 'visualSubtext' that will be rendered on the image. These should feel premium and professionally designed.
+
+      Return ONLY a JSON object with:
+      {
+        "postText": "...",
+        "visualHeadline": "...",
+        "visualSubtext": "..."
+      }
     `;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
+    const model = ai.getGenerativeModel({
+      model: "gemini-2.0-flash-exp",
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            postText: { type: Type.STRING },
+            visualHeadline: { type: Type.STRING },
+            visualSubtext: { type: Type.STRING }
+          },
+          required: ["postText", "visualHeadline", "visualSubtext"]
+        }
+      }
     });
 
-    return response.text || "Failed to generate content.";
+    const response = await model.generateContent({
+      contents: [{ role: 'user', parts: [...imagesParts, { text: prompt }] }]
+    });
+
+    const result = response.response;
+    if (result.text()) {
+      return JSON.parse(result.text());
+    }
+    throw new Error("Empty response");
   } catch (error) {
     console.error("Gemini Generation Error:", error);
-    return "Error generating post content. Please check your API configuration.";
+    return {
+      postText: "Error generating content. Please check your API configuration.",
+      visualHeadline: "Growth Powered by AI",
+      visualSubtext: "Maximize your reach with GrowthEngine"
+    };
   }
 };
