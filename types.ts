@@ -95,6 +95,7 @@ export interface Post {
   };
   visualHeadline?: string;
   visualSubtext?: string;
+  imagePrompt?: string;
 }
 
 export interface DriveVideo {

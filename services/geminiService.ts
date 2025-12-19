@@ -143,7 +143,7 @@ export const generatePostContent = async (
   strategy: StrategyType,
   analysis: AnalysisResult,
   profile: BrandProfile | null
-): Promise<{ postText: string; visualHeadline: string; visualSubtext: string }> => {
+): Promise<{ postText: string; visualHeadline: string; visualSubtext: string; imagePrompt: string }> => {
   try {
     const screenshots = profile?.assets.screenshots || [];
     const imagesParts = screenshots.slice(0, 3).map((base64) => ({
@@ -168,7 +168,9 @@ export const generatePostContent = async (
       1. Write a high-impact social media post (postText) using a Hook -> Value -> CTA structure.
       2. Design a premium visual. Provide a powerful 'visualHeadline' and a supporting 'visualSubtext'.
       3. Create a highly detailed 'imagePrompt' for an AI image generator (Stable Diffusion/Midjourney). 
-         The prompt should describe a clean, modern, slightly abstract 3D render or a premium interface mockup that incorporates the brand's primary color (${profile?.colors.primary}) and reflects the 'Product Truth'. Avoid generic people; focus on "Glassmorphism", "Soft Shadows", "High-End 3D Assets", and "Minimalist Tech Aesthetics".
+         The prompt should describe a clean, modern, slightly abstract 3D render or a premium interface mockup that incorporates the brand's primary color (${profile?.colors.primary}) and reflects the 'Product Truth'. 
+         STRICT RULE: Avoid generic people. Focus on "Glassmorphism", "Soft Shadows", "High-End 3D Assets", "Volumetric Lighting", and "Minimalist Tech Aesthetics".
+         The image should look like an official marketing asset from a billion-dollar SaaS company.
 
       Return ONLY a JSON object with:
       {
@@ -210,7 +212,8 @@ export const generatePostContent = async (
     return {
       postText: "Error generating content. Please check your API configuration.",
       visualHeadline: "Growth Powered by AI",
-      visualSubtext: "Maximize your reach with GrowthEngine"
+      visualSubtext: "Maximize your reach with GrowthEngine",
+      imagePrompt: "A premium 3D abstract background for a tech brand, minimalist, slate and cyan colors."
     };
   }
 };

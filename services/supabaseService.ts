@@ -161,7 +161,8 @@ export const SupabaseService = {
             group_id: post.groupId,
             metrics: post.metrics,
             visual_headline: post.visualHeadline,
-            visual_subtext: post.visualSubtext
+            visual_subtext: post.visualSubtext,
+            image_prompt: post.imagePrompt
         };
 
         const { error } = await supabase
@@ -203,8 +204,45 @@ export const SupabaseService = {
             groupId: item.group_id,
             metrics: item.metrics,
             visualHeadline: item.visual_headline,
-            visualSubtext: item.visual_subtext
+            visualSubtext: item.visual_subtext,
+            imagePrompt: item.image_prompt
         }));
+    },
+
+    subscribeToPosts: (campaignId: string, callback: (payload: any) => void) => {
+        return supabase
+            .channel(`posts-campaign-${campaignId}`)
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'posts',
+                filter: `campaign_id=eq.${campaignId}`
+            }, (payload) => {
+                const newData = payload.new as any;
+                // Map database fields to TypeScript fields
+                const mappedPayload = {
+                    ...payload,
+                    new: newData ? {
+                        id: newData.id,
+                        brandId: newData.brand_id,
+                        campaignId: newData.campaign_id,
+                        platform: newData.platform,
+                        content: newData.content || "",
+                        assetType: newData.asset_type,
+                        assetUrl: newData.asset_url,
+                        scheduledTime: newData.scheduled_time,
+                        status: newData.status,
+                        strategy: newData.strategy,
+                        groupId: newData.group_id,
+                        metrics: newData.metrics,
+                        visualHeadline: newData.visual_headline,
+                        visualSubtext: newData.visual_subtext,
+                        imagePrompt: newData.image_prompt
+                    } : null
+                };
+                callback(mappedPayload);
+            })
+            .subscribe();
     },
 
     // Smart Schedule Generator: Creates posts based on duration and saves them to DB
