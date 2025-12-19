@@ -27,6 +27,7 @@ export enum AssetType {
 }
 
 export interface BrandProfile {
+  id?: string;
   name: string;
   url: string;
   description: string;
@@ -69,6 +70,7 @@ export interface AnalysisResult {
 
 export interface Campaign {
   id: string;
+  brandId: string;
   name: string;
   analysis: AnalysisResult | null;
   createdAt: number;
@@ -76,6 +78,7 @@ export interface Campaign {
 
 export interface Post {
   id: string;
+  brandId: string;
   campaignId: string;
   platform: Platform;
   content: string;

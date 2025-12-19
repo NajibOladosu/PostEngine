@@ -60,10 +60,10 @@ PostEngine/
 3.  **Configure Environment**:
     Create a `.env.local` file in the root directory (or update the existing one):
     ```env
-    GEMINI_API_KEY=your_gemini_api_key_here
+    VITE_GEMINI_API_KEY=your_gemini_api_key_here
     ```
     > [!NOTE]
-    > The application specifically looks for `GEMINI_API_KEY` for its AI functionalities.
+    > The application specifically looks for `VITE_GEMINI_API_KEY` to expose it to the client-side code via Vite.
 
 4.  **Run the app**:
     ```bash

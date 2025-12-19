@@ -2,27 +2,47 @@ import { supabase } from './supabaseClient';
 import { Campaign, Post, BrandProfile, Platform, PostStatus, StrategyType, AssetType } from "../types";
 
 export const SupabaseService = {
-    // Brand Profile Methods
-    getBrandProfile: async (): Promise<BrandProfile | null> => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return null;
-
+    // Brand Methods
+    getBrands: async (): Promise<BrandProfile[]> => {
         const { data, error } = await supabase
-            .from('profiles')
+            .from('brands')
             .select('*')
-            .eq('id', user.id)
+            .order('name', { ascending: true });
+
+        if (error) {
+            console.error('Error fetching brands:', error);
+            return [];
+        }
+
+        return data.map(item => ({
+            id: item.id,
+            name: item.name || "",
+            url: item.url || "",
+            description: item.description || "",
+            targetAudience: item.target_audience || "",
+            toneOfVoice: item.tone_of_voice || "",
+            logo: item.logo,
+            colors: item.colors,
+            assets: item.assets,
+            socialHandles: item.social_handles,
+            connections: item.connections
+        }));
+    },
+
+    getBrand: async (id: string): Promise<BrandProfile | null> => {
+        const { data, error } = await supabase
+            .from('brands')
+            .select('*')
+            .eq('id', id)
             .single();
 
         if (error) {
-            if (error.code === 'PGRST116') {
-                // No profile found, handle_new_user should eventually create one
-                return null;
-            }
-            console.error('Error fetching profile:', error);
+            console.error('Error fetching brand:', error);
             return null;
         }
 
         return {
+            id: data.id,
             name: data.name || "",
             url: data.url || "",
             description: data.description || "",
@@ -36,31 +56,47 @@ export const SupabaseService = {
         };
     },
 
-    saveBrandProfile: async (profile: BrandProfile): Promise<BrandProfile> => {
+    saveBrand: async (brand: BrandProfile): Promise<BrandProfile> => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Not authenticated");
 
         const payload = {
-            id: user.id,
-            name: profile.name,
-            url: profile.url,
-            description: profile.description,
-            target_audience: profile.targetAudience,
-            tone_of_voice: profile.toneOfVoice,
-            logo: profile.logo,
-            colors: profile.colors,
-            assets: profile.assets,
-            social_handles: profile.socialHandles,
-            connections: profile.connections,
+            id: brand.id || undefined,
+            user_id: user.id,
+            name: brand.name,
+            url: brand.url,
+            description: brand.description,
+            target_audience: brand.targetAudience,
+            tone_of_voice: brand.toneOfVoice,
+            logo: brand.logo,
+            colors: brand.colors,
+            assets: brand.assets,
+            social_handles: brand.socialHandles,
+            connections: brand.connections,
             updated_at: new Date().toISOString()
         };
 
-        const { error } = await supabase
-            .from('profiles')
-            .upsert(payload);
+        const { data, error } = await supabase
+            .from('brands')
+            .upsert(payload)
+            .select()
+            .single();
 
         if (error) throw error;
-        return profile;
+
+        return {
+            id: data.id,
+            name: data.name || "",
+            url: data.url || "",
+            description: data.description || "",
+            targetAudience: data.target_audience || "",
+            toneOfVoice: data.tone_of_voice || "",
+            logo: data.logo,
+            colors: data.colors,
+            assets: data.assets,
+            socialHandles: data.social_handles,
+            connections: data.connections
+        };
     },
 
     // Campaign Methods
@@ -73,6 +109,7 @@ export const SupabaseService = {
             .insert({
                 id: campaign.id || undefined,
                 user_id: user.id,
+                brand_id: campaign.brandId,
                 name: campaign.name,
                 analysis: campaign.analysis,
             });
@@ -81,11 +118,14 @@ export const SupabaseService = {
         return campaign;
     },
 
-    getCampaigns: async (): Promise<Campaign[]> => {
-        const { data, error } = await supabase
-            .from('campaigns')
-            .select('*')
-            .order('created_at', { ascending: false });
+    getCampaigns: async (brandId?: string): Promise<Campaign[]> => {
+        let query = supabase.from('campaigns').select('*');
+
+        if (brandId) {
+            query = query.eq('brand_id', brandId);
+        }
+
+        const { data, error } = await query.order('created_at', { ascending: false });
 
         if (error) {
             console.error('Error fetching campaigns:', error);
@@ -94,6 +134,7 @@ export const SupabaseService = {
 
         return data.map(item => ({
             id: item.id,
+            brandId: item.brand_id,
             name: item.name,
             analysis: item.analysis,
             createdAt: new Date(item.created_at).getTime()
@@ -108,6 +149,7 @@ export const SupabaseService = {
         const payload = {
             id: post.id || undefined,
             user_id: user.id,
+            brand_id: post.brandId,
             campaign_id: post.campaignId,
             platform: post.platform,
             content: post.content,
@@ -130,11 +172,14 @@ export const SupabaseService = {
         return post;
     },
 
-    getPosts: async (campaignId?: string): Promise<Post[]> => {
+    getPosts: async (campaignId?: string, brandId?: string): Promise<Post[]> => {
         let query = supabase.from('posts').select('*');
 
         if (campaignId) {
             query = query.eq('campaign_id', campaignId);
+        }
+        if (brandId) {
+            query = query.eq('brand_id', brandId);
         }
 
         const { data, error } = await query.order('scheduled_time', { ascending: true });
@@ -146,6 +191,7 @@ export const SupabaseService = {
 
         return data.map(item => ({
             id: item.id,
+            brandId: item.brand_id,
             campaignId: item.campaign_id,
             platform: item.platform as Platform,
             content: item.content || "",
@@ -162,7 +208,7 @@ export const SupabaseService = {
     },
 
     // Smart Schedule Generator: Creates posts based on duration and saves them to DB
-    generateSchedule: async (campaignId: string, days: number = 7): Promise<Post[]> => {
+    generateSchedule: async (brandId: string, campaignId: string, days: number = 7): Promise<Post[]> => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Not authenticated");
 
@@ -170,14 +216,14 @@ export const SupabaseService = {
         const dayMs = 86400000;
         const newPosts: any[] = [];
 
-        // Fetch profile for connections
-        const { data: profile } = await supabase
-            .from('profiles')
+        // Fetch brand for connections
+        const { data: brand } = await supabase
+            .from('brands')
             .select('connections')
-            .eq('id', user.id)
+            .eq('id', brandId)
             .single();
 
-        const connections = profile?.connections || { linkedin: true, twitter: true, instagram: true };
+        const connections = brand?.connections || { linkedin: true, twitter: true, instagram: true };
 
         const weeklyPlan = [
             { dayOffset: 1, strategy: StrategyType.PAIN_POINT, assetType: AssetType.IMAGE },
@@ -199,6 +245,7 @@ export const SupabaseService = {
                 if (connections.linkedin) {
                     newPosts.push({
                         user_id: user.id,
+                        brand_id: brandId,
                         campaign_id: campaignId,
                         platform: Platform.LINKEDIN,
                         content: "",
@@ -213,6 +260,7 @@ export const SupabaseService = {
                 if (connections.twitter) {
                     newPosts.push({
                         user_id: user.id,
+                        brand_id: brandId,
                         campaign_id: campaignId,
                         platform: Platform.TWITTER,
                         content: "",
@@ -227,6 +275,7 @@ export const SupabaseService = {
                 if (connections.instagram) {
                     newPosts.push({
                         user_id: user.id,
+                        brand_id: brandId,
                         campaign_id: campaignId,
                         platform: Platform.INSTAGRAM,
                         content: "",
@@ -249,6 +298,7 @@ export const SupabaseService = {
 
         return data.map(item => ({
             id: item.id,
+            brandId: item.brand_id,
             campaignId: item.campaign_id,
             platform: item.platform as Platform,
             content: item.content || "",
@@ -258,7 +308,30 @@ export const SupabaseService = {
             status: item.status as PostStatus,
             strategy: item.strategy as StrategyType,
             groupId: item.group_id,
-            metrics: item.metrics
+            metrics: item.metrics,
+            visualHeadline: item.visual_headline,
+            visualSubtext: item.visual_subtext
         }));
+    },
+    // Asset Methods
+    uploadPostAsset: async (postId: string, blob: Blob): Promise<string> => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Not authenticated");
+
+        const fileName = `${user.id}/${postId}-${Date.now()}.png`;
+        const { error } = await supabase.storage
+            .from('post-assets')
+            .upload(fileName, blob, {
+                contentType: 'image/png',
+                upsert: true
+            });
+
+        if (error) throw error;
+
+        const { data: { publicUrl } } = supabase.storage
+            .from('post-assets')
+            .getPublicUrl(fileName);
+
+        return publicUrl;
     }
 };

@@ -2,7 +2,16 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { AnalysisResult, StrategyType, Platform, SaaSInfo, BrandProfile } from "../types";
 
 // Initialize Gemini Client
-const ai = new GoogleGenAI(import.meta.env.VITE_GEMINI_API_KEY || "");
+const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
+
+if (!GEMINI_API_KEY) {
+  console.warn("VITE_GEMINI_API_KEY is not defined. AI features will use fallback data.");
+}
+
+const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY || "" });
+
+// Use stable model name
+const MODEL_NAME = "gemini-2.5-flash";
 
 export const analyzeScreenshots = async (
   info: SaaSInfo
@@ -23,16 +32,21 @@ export const analyzeScreenshots = async (
 
       Your task:
       1. Identify the core "Product Truth" (what functionality does the UI prove?).
-      2. Extract 3 specific customer Pain Points the UI solves.
-      3. Extract 3 specific Benefits shown in the UI.
-      4. Suggest 3 Marketing Angles (Direct Response style).
+      2. Extract 10 specific customer Pain Points the UI solves.
+      3. Extract 10 specific Benefits shown in the UI.
+      4. Suggest 10 Marketing Angles (Direct Response style).
 
       Return the result in JSON format with keys: productTruth, painPoints (array), benefits (array), angles (array).
     `;
 
-    const model = ai.getGenerativeModel({
-      model: "gemini-2.0-flash-exp",
-      generationConfig: {
+    const response = await ai.models.generateContent({
+      model: MODEL_NAME,
+      contents: [
+        {
+          parts: [...imagesParts, { text: prompt }]
+        }
+      ],
+      config: {
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.OBJECT,
@@ -43,16 +57,11 @@ export const analyzeScreenshots = async (
             angles: { type: Type.ARRAY, items: { type: Type.STRING } }
           }
         }
-      }
+      },
     });
 
-    const response = await model.generateContent({
-      contents: [{ role: 'user', parts: [...imagesParts, { text: prompt }] }]
-    });
-
-    const result = response.response;
-    if (result.text()) {
-      return JSON.parse(result.text()) as AnalysisResult;
+    if (response.text) {
+      return JSON.parse(response.text) as AnalysisResult;
     }
     throw new Error("No response from Gemini");
   } catch (error) {
@@ -101,9 +110,10 @@ export const detectBrandIdentity = async (
 
     parts.push({ text: prompt });
 
-    const model = ai.getGenerativeModel({
-      model: "gemini-2.0-flash-exp",
-      generationConfig: {
+    const response = await ai.models.generateContent({
+      model: MODEL_NAME,
+      contents: [{ parts }],
+      config: {
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.OBJECT,
@@ -112,16 +122,11 @@ export const detectBrandIdentity = async (
             toneOfVoice: { type: Type.STRING }
           }
         }
-      }
+      },
     });
 
-    const response = await model.generateContent({
-      contents: [{ role: 'user', parts }]
-    });
-
-    const result = response.response;
-    if (result.text()) {
-      return JSON.parse(result.text());
+    if (response.text) {
+      return JSON.parse(response.text);
     }
     throw new Error("No response");
   } catch (error) {
@@ -149,7 +154,8 @@ export const generatePostContent = async (
     }));
 
     const prompt = `
-      You are a Premium Graphics Designer and Social Media Strategist. Your goal is to create a high-impact social media post and its accompanying visual design for ${platform}.
+      You are a world-class Premium Graphics Designer for elite tech brands (Apple, Stripe, Linear). 
+      Your goal is to design a high-conversion social media post for ${platform}.
 
       Brand context:
       - Name: ${profile?.name || "Our SaaS"}
@@ -159,41 +165,44 @@ export const generatePostContent = async (
       - Core Strategy: ${strategy}
 
       YOUR TASK:
-      1. Analyze the attached screenshots, the brand's logo, and color scheme to understand the product's visual identity and core features.
-      2. Write a social media post (postText) using a Hook -> Value -> CTA structure.
-      3. Design a high-converting visual (image). Provide a powerful 'visualHeadline' and a supporting 'visualSubtext' that will be rendered on the image. These should feel premium and professionally designed.
+      1. Write a high-impact social media post (postText) using a Hook -> Value -> CTA structure.
+      2. Design a premium visual. Provide a powerful 'visualHeadline' and a supporting 'visualSubtext'.
+      3. Create a highly detailed 'imagePrompt' for an AI image generator (Stable Diffusion/Midjourney). 
+         The prompt should describe a clean, modern, slightly abstract 3D render or a premium interface mockup that incorporates the brand's primary color (${profile?.colors.primary}) and reflects the 'Product Truth'. Avoid generic people; focus on "Glassmorphism", "Soft Shadows", "High-End 3D Assets", and "Minimalist Tech Aesthetics".
 
       Return ONLY a JSON object with:
       {
         "postText": "...",
         "visualHeadline": "...",
-        "visualSubtext": "..."
+        "visualSubtext": "...",
+        "imagePrompt": "..."
       }
     `;
 
-    const model = ai.getGenerativeModel({
-      model: "gemini-2.0-flash-exp",
-      generationConfig: {
+    const response = await ai.models.generateContent({
+      model: MODEL_NAME,
+      contents: [
+        {
+          parts: [...imagesParts, { text: prompt }]
+        }
+      ],
+      config: {
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.OBJECT,
           properties: {
             postText: { type: Type.STRING },
             visualHeadline: { type: Type.STRING },
-            visualSubtext: { type: Type.STRING }
+            visualSubtext: { type: Type.STRING },
+            imagePrompt: { type: Type.STRING }
           },
-          required: ["postText", "visualHeadline", "visualSubtext"]
+          required: ["postText", "visualHeadline", "visualSubtext", "imagePrompt"]
         }
-      }
+      },
     });
 
-    const response = await model.generateContent({
-      contents: [{ role: 'user', parts: [...imagesParts, { text: prompt }] }]
-    });
-
-    const result = response.response;
-    if (result.text()) {
-      return JSON.parse(result.text());
+    if (response.text) {
+      return JSON.parse(response.text);
     }
     throw new Error("Empty response");
   } catch (error) {
