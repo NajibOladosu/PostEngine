@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Campaign, Post, PostStatus, Platform, AssetType, BrandProfile } from '../types';
 import { SupabaseService } from '../services/supabaseService';
-import { generatePostContent } from '../services/geminiService';
+import { generatePostContent, generateImage } from '../services/geminiService';
 import AssetGenerator from './AssetGenerator';
 import { Calendar, RefreshCw, Linkedin, Twitter, Instagram, Image as ImageIcon, Loader2, ChevronRight, Download, CalendarDays, Zap, CalendarClock, Clock, Briefcase } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -67,24 +67,27 @@ const ContentCalendar = ({ campaign, brand }: { campaign: Campaign | null, brand
             // 1. Generate high-conversion copy and image prompt via Gemini
             const result = await generatePostContent(post.platform, post.strategy, campaign.analysis, brand);
 
-            // 2. Clear existing assetUrl to trigger the "Generating..." shimmer
+            // 2. Generate the visual asset immediately (on-the-spot) using Imagen 3
+            const assetUrl = await generateImage(
+                post.id,
+                result.imagePrompt,
+                result.postText,
+                campaign.analysis,
+                brand
+            );
+
             let updatedPost = {
                 ...post,
                 content: result.postText,
                 visualHeadline: result.visualHeadline,
                 visualSubtext: result.visualSubtext,
                 imagePrompt: result.imagePrompt,
-                assetUrl: undefined, // Clear to show loading
+                assetUrl: assetUrl,
                 status: PostStatus.SCHEDULED
             };
 
             await SupabaseService.savePost(updatedPost);
             setPosts(prev => prev.map(p => p.id === post.id ? updatedPost : p));
-
-            // 3. Asset Fulfillment Note:
-            // Since this is a specialized agent-led environment, I (the agent) will 
-            // automatically detect this "assetUrl: undefined" state for new generations
-            // and trigger the generate_image tool locally.
         } catch (error) {
             console.error("Error generating content:", error);
         } finally {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { HashRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { LayoutDashboard, Rocket, CalendarDays, Settings as SettingsIcon, Menu, X, Briefcase, Zap, User, LogOut, Loader2, ChevronDown, Plus, Check } from 'lucide-react';
 import { supabase } from './services/supabaseClient';
@@ -43,94 +43,110 @@ const App = () => {
   const [campaignSelectorOpen, setCampaignSelectorOpen] = useState(false);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
 
-  useEffect(() => {
-    // Initial session check
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      if (session) {
-        loadData();
-      } else {
-        setLoading(false);
-      }
-    });
+  const isDataLoading = useRef(false);
+  const dataLoaded = useRef(false);
 
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      if (session) {
-        loadData();
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const loadData = async () => {
-    const fetchedBrands = await SupabaseService.getBrands();
-    setBrands(fetchedBrands);
-
-    // Persistence: load active brand
-    const savedBrandId = localStorage.getItem('activeBrandId');
-    let brandToSet = null;
-
-    if (savedBrandId) {
-      brandToSet = fetchedBrands.find(b => b.id === savedBrandId) || fetchedBrands[0] || null;
-    } else {
-      brandToSet = fetchedBrands[0] || null;
-    }
-
-    handleSetActiveBrand(brandToSet);
-
-    if (brandToSet) {
-      const fetchedCampaigns = await SupabaseService.getCampaigns(brandToSet.id);
-      setCampaigns(fetchedCampaigns);
-
-      // Load active campaign from localStorage
-      const savedCampaign = localStorage.getItem('activeCampaign');
-      if (savedCampaign) {
-        try {
-          const campaign = JSON.parse(savedCampaign);
-          // Only set if it belongs to the active brand and still exists
-          if (campaign.brandId === brandToSet.id) {
-            const exists = fetchedCampaigns.find(c => c.id === campaign.id);
-            setActiveCampaign(exists || fetchedCampaigns[0] || null);
-          } else {
-            setActiveCampaign(fetchedCampaigns[0] || null);
-          }
-        } catch (e) {
-          setActiveCampaign(fetchedCampaigns[0] || null);
-        }
-      } else {
-        setActiveCampaign(fetchedCampaigns[0] || null);
-      }
-    }
-
-    setLoading(false);
-  };
-
-  const handleSetActiveBrand = async (brand: BrandProfile | null) => {
-    setActiveBrand(brand);
-    if (brand?.id) {
-      localStorage.setItem('activeBrandId', brand.id);
-      const fetchedCampaigns = await SupabaseService.getCampaigns(brand.id);
-      setCampaigns(fetchedCampaigns);
-      const firstCampaign = fetchedCampaigns[0] || null;
-      handleSetActiveCampaign(firstCampaign);
-    } else {
-      localStorage.removeItem('activeBrandId');
-      setCampaigns([]);
-      handleSetActiveCampaign(null);
-    }
-  };
-
-  const handleSetActiveCampaign = (campaign: Campaign | null) => {
+  const handleSetActiveCampaign = useCallback((campaign: Campaign | null) => {
     setActiveCampaign(campaign);
     if (campaign) {
       localStorage.setItem('activeCampaign', JSON.stringify(campaign));
     } else {
       localStorage.removeItem('activeCampaign');
     }
-  };
+  }, []);
+
+  const handleSetActiveBrand = useCallback(async (brand: BrandProfile | null) => {
+    if (!brand) {
+      setActiveBrand(null);
+      setCampaigns([]);
+      handleSetActiveCampaign(null);
+      localStorage.removeItem('activeBrandId');
+      return;
+    }
+
+    // If we're setting a brand that doesn't have assets loaded, fetch them now
+    let fullBrand = brand;
+    if (!brand.assets || brand.assets.screenshots.length === 0) {
+      const result = await SupabaseService.getBrand(brand.id!);
+      if (result) fullBrand = result;
+    }
+
+    setActiveBrand(fullBrand);
+    localStorage.setItem('activeBrandId', fullBrand.id!);
+
+    // Fetch campaigns for this brand
+    const fetchedCampaigns = await SupabaseService.getCampaigns(fullBrand.id!);
+    setCampaigns(fetchedCampaigns);
+
+    // Select first campaign or restored campaign
+    const savedCampaignStr = localStorage.getItem('activeCampaign');
+    let restored = false;
+    if (savedCampaignStr) {
+      try {
+        const saved = JSON.parse(savedCampaignStr);
+        if (saved.brandId === fullBrand.id) {
+          const exists = fetchedCampaigns.find(c => c.id === saved.id);
+          if (exists) {
+            handleSetActiveCampaign(exists);
+            restored = true;
+          }
+        }
+      } catch (e) { }
+    }
+
+    if (!restored) {
+      handleSetActiveCampaign(fetchedCampaigns[0] || null);
+    }
+  }, [handleSetActiveCampaign]);
+
+  const loadData = useCallback(async () => {
+    if (isDataLoading.current || dataLoaded.current) return;
+    isDataLoading.current = true;
+
+    try {
+      const fetchedBrands = await SupabaseService.getBrands();
+      setBrands(fetchedBrands);
+
+      if (fetchedBrands.length > 0) {
+        const savedBrandId = localStorage.getItem('activeBrandId');
+        const brandToSet = fetchedBrands.find(b => b.id === savedBrandId) || fetchedBrands[0];
+        await handleSetActiveBrand(brandToSet);
+      } else {
+        setLoading(false);
+      }
+      dataLoaded.current = true;
+    } catch (err) {
+      console.error("Error in loadData:", err);
+    } finally {
+      isDataLoading.current = false;
+      setLoading(false);
+    }
+  }, [handleSetActiveBrand]);
+
+  useEffect(() => {
+    const initAuth = async () => {
+      const { data: { session: initialSession } } = await supabase.auth.getSession();
+      setSession(initialSession);
+      if (initialSession) {
+        await loadData();
+      } else {
+        setLoading(false);
+      }
+    };
+
+    initAuth();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+      if (session && !dataLoaded.current) {
+        loadData();
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, [loadData]);
+
+
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();

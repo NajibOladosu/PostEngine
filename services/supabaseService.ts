@@ -4,9 +4,10 @@ import { Campaign, Post, BrandProfile, Platform, PostStatus, StrategyType, Asset
 export const SupabaseService = {
     // Brand Methods
     getBrands: async (): Promise<BrandProfile[]> => {
+        // Fetch lean version by default to avoid heavy asset payloads
         const { data, error } = await supabase
             .from('brands')
-            .select('*')
+            .select('id, name, url, logo, description, target_audience, tone_of_voice, social_handles, connections')
             .order('name', { ascending: true });
 
         if (error) {
@@ -22,8 +23,8 @@ export const SupabaseService = {
             targetAudience: item.target_audience || "",
             toneOfVoice: item.tone_of_voice || "",
             logo: item.logo,
-            colors: item.colors,
-            assets: item.assets,
+            colors: { primary: '#0f172a', secondary: '#f8fafc' }, // Default for lean
+            assets: { screenshots: [], videoIds: [] }, // Empty for lean
             socialHandles: item.social_handles,
             connections: item.connections
         }));

@@ -1,5 +1,6 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { AnalysisResult, StrategyType, Platform, SaaSInfo, BrandProfile } from "../types";
+import { SupabaseService } from "./supabaseService";
 
 // Initialize Gemini Client
 const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
@@ -10,14 +11,15 @@ if (!GEMINI_API_KEY) {
 
 const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY || "" });
 
-// Use stable model name
-const MODEL_NAME = "gemini-2.5-flash";
+// Use stable model names
+const MODEL_NAME = "gemini-2.0-flash";
+const MODEL_NAME_IMAGE = "imagen-3.0-generate-002";
 
 export const analyzeScreenshots = async (
   info: SaaSInfo
 ): Promise<AnalysisResult> => {
   try {
-    const imagesParts = info.screenshots.map((base64) => ({
+    const imagesParts = info.screenshots.slice(0, 3).map((base64) => ({
       inlineData: {
         mimeType: "image/png",
         data: base64.split(",")[1], // Remove data:image/png;base64, prefix
@@ -29,7 +31,7 @@ export const analyzeScreenshots = async (
       
       Product Description provided by user: "${info.description}"
       Target Audience: "${info.targetAudience}"
-
+ 
       Your task:
       1. Identify the core "Product Truth" (what functionality does the UI prove?).
       2. Extract 10 specific customer Pain Points the UI solves.
@@ -163,14 +165,21 @@ export const generatePostContent = async (
       - Primary Color: ${profile?.colors.primary || "#0f172a"}
       - Product Truth: ${analysis.productTruth}
       - Core Strategy: ${strategy}
+      - Target Audience: ${profile?.targetAudience}
 
       YOUR TASK:
       1. Write a high-impact social media post (postText) using a Hook -> Value -> CTA structure.
       2. Design a premium visual. Provide a powerful 'visualHeadline' and a supporting 'visualSubtext'.
-      3. Create a highly detailed 'imagePrompt' for an AI image generator (Stable Diffusion/Midjourney). 
+      3. Create a highly detailed 'imagePrompt' for an AI image generator (Imagen 3). 
          The prompt should describe a clean, modern, slightly abstract 3D render or a premium interface mockup that incorporates the brand's primary color (${profile?.colors.primary}) and reflects the 'Product Truth'. 
-         STRICT RULE: Avoid generic people. Focus on "Glassmorphism", "Soft Shadows", "High-End 3D Assets", "Volumetric Lighting", and "Minimalist Tech Aesthetics".
-         The image should look like an official marketing asset from a billion-dollar SaaS company.
+         
+         STRICT RULES FOR IMAGE PROMPT:
+         - Describe the visual style as "Premium SaaS Marketing Asset".
+         - Reference "Glassmorphism", "Soft Shadows", "High-End 3D Assets", "Volumetric Lighting".
+         - Use only the brand's primary color (${profile?.colors.primary}) and professional neutral colors (slate, zinc, white).
+         - The image MUST reflect the specific strategy: ${strategy}.
+         - NEVER include generic people. Focus on abstract shapes, devices, or data visualizations.
+         - Ensure the prompt is a single, long, descriptive paragraph.
 
       Return ONLY a JSON object with:
       {
@@ -215,5 +224,85 @@ export const generatePostContent = async (
       visualSubtext: "Maximize your reach with GrowthEngine",
       imagePrompt: "A premium 3D abstract background for a tech brand, minimalist, slate and cyan colors."
     };
+  }
+};
+
+/**
+ * Generates an image using the Imagen 3 model.
+ * Since Imagen 3 is text-to-image, we provide a highly descriptive prompt
+ * that incorporates the brand's screenshots context, colors, and strategy.
+ */
+export const generateImage = async (
+  postId: string,
+  prompt: string,
+  postText: string,
+  analysis: AnalysisResult,
+  profile: BrandProfile | null
+): Promise<string> => {
+  try {
+    // 1. Construct a highly descriptive prompt for Imagen 3
+    const brandColorInfo = profile ? `Primary Brand Color: ${profile.colors.primary}, Secondary: ${profile.colors.secondary}.` : "";
+    const designStyle = `Style: Premium SaaS Marketing Asset, High-End 3D, Minimalist, Glassmorphism, Volumetric Lighting, Soft Shadows.`;
+
+    const enrichedPrompt = `
+      ${prompt}
+
+      Brand Identity Context:
+      - Product: ${profile?.name || "Premium Tech Product"}
+      - Visual ${designStyle}
+      - ${brandColorInfo}
+      - Aesthetic: Clean, Professional, matching brands like Linear and Stripe.
+      - Theme: ${analysis.productTruth}
+      - NO PEOPLE, NO HANDS. Focus on abstract 3D geometry and interfaces.
+    `.trim();
+
+    // Try multiple model variants asImagen 3 availability can vary by key/region
+    const modelVariants = ["imagen-3.0-generate-002", "imagen-3.0-generate-001", "imagen-4.0-generate-001", "imagen-3.0-fast-001"];
+    let response: any = null;
+    let lastError: any = null;
+
+    for (const modelName of modelVariants) {
+      try {
+        console.log(`[DEBUG] Attempting generation with ${modelName}...`);
+        response = await (ai as any).models.generateImages({
+          model: modelName,
+          prompt: enrichedPrompt,
+          config: {
+            numberOfImages: 1,
+            aspectRatio: "4:3",
+            personGeneration: "dont_allow"
+          },
+        });
+        if (response?.generatedImages?.length > 0) break;
+      } catch (err: any) {
+        lastError = err;
+        console.warn(`[DEBUG] ${modelName} failed:`, err.message);
+        if (err.message?.includes("404")) continue;
+        throw err; // Re-throw if it's not a 404 (e.g. quota, auth)
+      }
+    }
+
+    if (!response || !response.generatedImages || response.generatedImages.length === 0) {
+      throw lastError || new Error("No image generated by any Imagen 3 variant");
+    }
+
+    const generatedImage = response.generatedImages[0];
+    const base64Data = generatedImage.image.imageBytes; // The SDK returns base64 bytes here
+
+    // Convert base64 to Blob
+    const byteCharacters = atob(base64Data);
+    const byteNumbers = new Array(byteCharacters.length);
+    for (let i = 0; i < byteCharacters.length; i++) {
+      byteNumbers[i] = byteCharacters.charCodeAt(i);
+    }
+    const byteArray = new Uint8Array(byteNumbers);
+    const blob = new Blob([byteArray], { type: 'image/png' });
+
+    // 2. Upload to Supabase and return the public URL
+    return await SupabaseService.uploadPostAsset(postId, blob);
+  } catch (error) {
+    console.error("Imagen 3 Generation Error:", error);
+    // Fallback if generation fails
+    return "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&q=80&w=1024";
   }
 };

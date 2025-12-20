@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, BarChart, Bar } from 'recharts';
-import { ArrowUpRight, Eye, TrendingUp, CalendarDays, BarChart3, PieChart, Target, Briefcase, Plus } from 'lucide-react';
+import { ArrowUpRight, Eye, TrendingUp, CalendarDays, BarChart3, PieChart, Target, Briefcase, Plus, Rocket } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SupabaseService } from '../services/supabaseService';
 import { Post, BrandProfile } from '../types';
@@ -197,8 +197,8 @@ const Dashboard = ({ onSelectCampaign, activeCampaignId, brand }: { onSelectCamp
                     to="/calendar"
                     onClick={() => onSelectCampaign(c)}
                     className={`inline-flex items-center justify-center rounded-md text-xs font-medium h-8 px-3 transition-colors ${activeCampaignId === c.id
-                        ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm'
-                        : 'bg-secondary text-secondary-foreground hover:bg-secondary/80 border border-border'
+                      ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm'
+                      : 'bg-secondary text-secondary-foreground hover:bg-secondary/80 border border-border'
                       }`}
                   >
                     {activeCampaignId === c.id ? 'View Calendar' : 'Select'}
