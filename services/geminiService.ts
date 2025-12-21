@@ -208,7 +208,13 @@ export const generatePostContent = async (
       },
     });
 
-    const response = await chat.sendMessage([...imagesParts, { text: prompt }]);
+    // Use a more explicit structure for sendMessage to avoid ContentUnion errors
+    const response = await chat.sendMessage({
+      parts: [
+        { text: prompt },
+        ...imagesParts
+      ]
+    });
 
     if (response.text) {
       return JSON.parse(response.text);
@@ -242,17 +248,13 @@ export const generateImage = async (
     const brandColorInfo = profile ? `Primary Brand Color: ${profile.colors.primary}, Secondary: ${profile.colors.secondary}.` : "";
     const designStyle = `Style: Premium SaaS Marketing Asset, High-End 3D, Minimalist, Glassmorphism, Volumetric Lighting, Soft Shadows.`;
 
-    const enrichedPrompt = `
-      ${prompt}
 
-      Brand Identity Context:
-      - Product: ${profile?.name || "Premium Tech Product"}
-      - Visual ${designStyle}
-      - ${brandColorInfo}
-      - Aesthetic: Clean, Professional, matching brands like Linear and Stripe.
-      - Theme: ${analysis.productTruth}
-      - NO PEOPLE, NO HANDS. Focus on abstract 3D geometry and interfaces.
-    `.trim();
+    const imagesParts = (profile?.assets.screenshots || []).slice(0, 3).map((base64) => ({
+      inlineData: {
+        mimeType: "image/png",
+        data: base64.split(",")[1],
+      },
+    }));
 
     // 2. Generation using chat modality for gemini-3-pro-image-preview
     console.log(`[DEBUG] Attempting generation with ${MODEL_NAME_IMAGE}...`);
@@ -276,7 +278,12 @@ export const generateImage = async (
     - Style should be minimalist and professional.
     - Incorporate volumetric lighting and soft shadows.`;
 
-    const response = await chat.sendMessage({ message: finalPrompt });
+    const response = await chat.sendMessage({
+      parts: [
+        { text: finalPrompt },
+        ...imagesParts
+      ]
+    });
 
     let base64Data: string | null = null;
 
