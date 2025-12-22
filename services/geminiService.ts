@@ -256,6 +256,16 @@ export const generateImage = async (
       },
     }));
 
+    // Add logo if available
+    if (profile?.logo) {
+      imagesParts.unshift({
+        inlineData: {
+          mimeType: "image/png",
+          data: profile.logo.split(",")[1],
+        },
+      });
+    }
+
     // 2. Generation using chat modality for gemini-3-pro-image-preview
     console.log(`[DEBUG] Attempting generation with ${MODEL_NAME_IMAGE}...`);
     const chat = (ai as any).chats.create({
@@ -272,7 +282,14 @@ export const generateImage = async (
     Theme: ${analysis.productTruth}
     Strategy: ${prompt}
     
+    POST CONTENT TO VISUALIZE:
+    "${postText}"
+    
+    CRITICAL INSTRUCTION:
+    The image MUST demonstrate or show how the brand/product helps with the specific content of the post mentioned above. It should be a functional or conceptual demonstration of value, not just a generic background.
+    
     STRICT RULES:
+    - Use the provided brand logo for context (it is the first image part).
     - Return a single premium image as part of your response.
     - NO PEOPLE, NO HANDS.
     - Style should be minimalist and professional.
