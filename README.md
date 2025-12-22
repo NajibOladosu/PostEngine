@@ -4,7 +4,7 @@
 
 # 🚀 GrowthEngine AI
 
-**GrowthEngine AI** is an autonomous marketing partner designed specifically for SaaS founders and marketers. It leverages the power of Google Gemini AI to transform your product's UI into high-converting social media content and growth strategies.
+**GrowthEngine AI** is an autonomous marketing partner designed specifically for SaaS founders and marketers. It leverages the power of Google Gemini 3.0 Pro to transform your product's UI into high-converting social media content and premium visual assets.
 
 ---
 
@@ -14,25 +14,26 @@
 - **🛡️ Brand Hub**: Automatically detect and manage your brand identity, target audience, and tone of voice.
 - **🎯 Strategy Center**: Generate tailored marketing campaigns and content angles across various platforms (Twitter, LinkedIn, etc.).
 - **📅 Content Calendar**: Visualize and schedule your AI-generated posts in a dynamic, organized calendar view.
-- **🎨 Asset Generation**: (Planned) Create visual assets that align with your marketing copy.
+- **🎨 Multi-modal Asset Generation**: Create premium visual assets using **Gemini 3 Pro Preview**. The AI "sees" your logo and UI screenshots to generate brand-aligned visuals that demonstrate value specific to each post.
+- **⚡ Performance Optimized**: Implements lazy-loading for heavy brand assets (Base64 screenshots) to ensure a lighting-fast initial load and smooth dashboard experience.
 
 ## 🛠️ Tech Stack
 
 - **Frontend**: [React](https://react.dev/) (v19) with [Vite](https://vitejs.dev/)
-- **Language**: [TypeScript](https://www.typescriptlang.org/)
-- **AI Engine**: [Google Gemini AI](https://deepmind.google/technologies/gemini/) (via `@google/genai`)
+- **Backend & Auth**: [Supabase](https://supabase.com/)
+- **AI Engine**: [Google Gemini 3.0 Pro & 2.0 Flash](https://deepmind.google/technologies/gemini/)
 - **Styling**: Vanilla CSS (Modern CSS features) & [Lucide React](https://lucide.dev/) for icons
 - **Data Viz**: [Recharts](https://recharts.org/) for dashboard analytics
-- **Routing**: [React Router](https://reactrouter.com/) (HashRouter for compatibility)
+- **Routing**: [React Router](https://reactrouter.com/)
 
 ## 📁 Project Structure
 
 ```text
 PostEngine/
 ├── components/      # React components (Dashboard, Strategy, Calendar, etc.)
-├── services/        # Logic layers (Gemini API integration, Mock Store)
+├── services/        # Logic layers (Gemini API, Supabase Service)
 ├── types.ts         # Global TypeScript definitions
-├── App.tsx          # Main application layout and routing
+├── App.tsx          # Main application logic and state management
 ├── index.tsx        # Application entry point
 └── vite.config.ts   # Vite configuration
 ```
@@ -43,6 +44,7 @@ PostEngine/
 
 - [Node.js](https://nodejs.org/) (Latest LTS recommended)
 - A [Google AI Studio API Key](https://aistudio.google.com/app/apikey)
+- A [Supabase Project](https://supabase.com/) (URL and Anon Key)
 
 ### Local Development
 
@@ -58,12 +60,12 @@ PostEngine/
     ```
 
 3.  **Configure Environment**:
-    Create a `.env.local` file in the root directory (or update the existing one):
+    Create a `.env.local` file in the root directory:
     ```env
     VITE_GEMINI_API_KEY=your_gemini_api_key_here
+    VITE_SUPABASE_URL=your_supabase_url
+    VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
     ```
-    > [!NOTE]
-    > The application specifically looks for `VITE_GEMINI_API_KEY` to expose it to the client-side code via Vite.
 
 4.  **Run the app**:
     ```bash
